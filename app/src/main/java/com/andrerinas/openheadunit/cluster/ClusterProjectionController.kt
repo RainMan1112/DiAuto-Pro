@@ -319,14 +319,16 @@ object ClusterProjectionController {
         settings: Settings,
     ) {
         closeWindow()
-        // A zero-width viewport means the resolution is not one the band offsets are known for; the
-        // policy already falls back to the whole display in that case, so this is a real guard.
+        // An empty viewport means the display geometry cannot safely be used.
         if (targetViewport.isEmpty) {
             AppLog.w("${TAG_PREFIX}viewport is empty; not opening a window")
             return
         }
 
+        // Presentation can be accepted by the window manager but remain invisible on DiLink 4.0.
+        // For the observed Han alias, use an activity directly; never bypass display access checks.
         if (!settings.clusterMapUseHostActivity &&
+            !ClusterDisplayPolicy.prefersHostActivity(target.name) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1
         ) {
             // Prefer a themed activity context: a service context cannot always create a window on a

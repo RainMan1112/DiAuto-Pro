@@ -22,6 +22,8 @@ package com.andrerinas.openheadunit.cluster
 object ClusterDisplayPolicy {
 
     const val BASE = "fission_bg_XDJAScreenProjection"
+    /** Additional virtual display name observed on a DiLink 4.0 BYD Han (not road-tested). */
+    const val LEGACY_HAN = "fission_bg_xdjaVirtualSurface"
     const val SHARED_FULL = "shared_${BASE}_0"
     const val SHARED_SIDE = "shared_${BASE}_1"
 
@@ -80,10 +82,11 @@ object ClusterDisplayPolicy {
         name == SHARED_FULL -> 0
         name == BASE -> 1
         name == SHARED_SIDE -> 2
-        name.startsWith("shared_fission_") -> 3
-        name.startsWith("fission_") -> 4
-        name.contains(BASE) -> 5
-        name.startsWith(OVERLAY_PREFIX) -> 6
+        name == LEGACY_HAN -> 3
+        name.startsWith("shared_fission_") -> 4
+        name.startsWith("fission_") -> 5
+        name.contains(BASE) -> 6
+        name.startsWith(OVERLAY_PREFIX) -> 7
         else -> Int.MAX_VALUE
     }
 
@@ -97,6 +100,9 @@ object ClusterDisplayPolicy {
         if (!preferredName.isNullOrEmpty() && preferredName in names) return preferredName
         return names.filter { isClusterDisplayName(it) }.minByOrNull { rank(it) }
     }
+
+    /** Experimental Han target uses the DiLink 4.0 activity carrier, not Presentation-first. */
+    fun prefersHostActivity(name: String?): Boolean = name == LEGACY_HAN
 
     /** True when the name belongs to the DiLink 5.x "shared layer" family. */
     fun isSharedLayer(name: String?): Boolean = name?.startsWith("shared_fission_") == true
@@ -117,6 +123,18 @@ object ClusterDisplayPolicy {
      */
     fun viewport(displayName: String?, width: Int, height: Int, mode: ViewportMode): Viewport {
         if (width <= 0 || height <= 0) return Viewport(0, 0, 0, 0)
+        // The Han virtual surface is not proven to exclude the stock instruments. Keep the
+        // experimental mirror inside the existing 1920x720 map-band estimate, regardless of
+        // explicit FULL_BLEED selection, and do not render if the resolution changes.
+        // These margins are not a validation of this vehicle's physical cluster geometry.
+        if (displayName == LEGACY_HAN) {
+            if (width != KNOWN_WIDTH || height != KNOWN_HEIGHT) return Viewport(0, 0, 0, 0)
+            return if (mode == ViewportMode.SIDE_CARD) {
+                Viewport(1320, 144, 600, 480)
+            } else {
+                mapBand(width, height)
+            }
+        }
         return when (mode) {
             ViewportMode.FULL_BLEED -> Viewport(0, 0, width, height)
             ViewportMode.SIDE_CARD -> sideCard(width, height)
