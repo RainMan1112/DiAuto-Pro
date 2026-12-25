@@ -15,6 +15,7 @@ import org.junit.Test
 class ClusterDisplayPolicyTest {
 
     private val base = "fission_bg_XDJAScreenProjection"
+    private val legacyHan = "fission_bg_xdjaVirtualSurface"
     private val sharedFull = "shared_fission_bg_XDJAScreenProjection_0"
     private val sharedSide = "shared_fission_bg_XDJAScreenProjection_1"
 
@@ -65,15 +66,16 @@ class ClusterDisplayPolicyTest {
         assertEquals(1, ClusterDisplayPolicy.rank(base))
         assertEquals(2, ClusterDisplayPolicy.rank(sharedSide))
         // Unknown siblings still beat the overlay fallback, whose geometry is undocumented.
-        assertEquals(3, ClusterDisplayPolicy.rank("shared_fission_whatever"))
-        assertEquals(4, ClusterDisplayPolicy.rank("fission_whatever"))
-        assertEquals(6, ClusterDisplayPolicy.rank("叠加视图 #2"))
+        assertEquals(3, ClusterDisplayPolicy.rank(legacyHan))
+        assertEquals(4, ClusterDisplayPolicy.rank("shared_fission_whatever"))
+        assertEquals(5, ClusterDisplayPolicy.rank("fission_whatever"))
+        assertEquals(7, ClusterDisplayPolicy.rank("叠加视图 #2"))
         assertEquals(Int.MAX_VALUE, ClusterDisplayPolicy.rank("内置屏幕"))
     }
 
     @Test
     fun `a name containing the base but not starting with it still ranks below the real families`() {
-        assertEquals(5, ClusterDisplayPolicy.rank("overlay_${base}_extra"))
+        assertEquals(6, ClusterDisplayPolicy.rank("overlay_${base}_extra"))
     }
 
     @Test
@@ -213,6 +215,43 @@ class ClusterDisplayPolicyTest {
         val viewport = ClusterDisplayPolicy.Viewport(1320, 144, 600, 480)
         assertEquals(1920, viewport.right)
         assertEquals(624, viewport.bottom)
+    }
+
+    // ------------------------------------------------------------------ experimental Han alias
+
+    @Test
+    fun `Han virtual surface is recognised and preferred to unspecified layers`() {
+        assertTrue(ClusterDisplayPolicy.isClusterDisplayName(legacyHan))
+        assertEquals(legacyHan, ClusterDisplayPolicy.selectDisplayName(listOf("fission_other", legacyHan), null))
+        assertEquals(base, ClusterDisplayPolicy.selectDisplayName(listOf(legacyHan, base), null))
+        assertEquals(sharedFull, ClusterDisplayPolicy.selectDisplayName(listOf(legacyHan, sharedFull), null))
+    }
+
+    @Test
+    fun `Han selects the activity carrier without changing other firmware`() {
+        assertTrue(ClusterDisplayPolicy.prefersHostActivity(legacyHan))
+        assertFalse(ClusterDisplayPolicy.prefersHostActivity(base))
+        assertFalse(ClusterDisplayPolicy.prefersHostActivity(sharedFull))
+        assertFalse(ClusterDisplayPolicy.prefersHostActivity(null))
+    }
+
+    @Test
+    fun `Han viewport is bounded and rejects an unmeasured resolution`() {
+        val expectedBand = ClusterDisplayPolicy.Viewport(0, 144, 1920, 480)
+        for (mode in listOf(
+            ClusterDisplayPolicy.ViewportMode.AUTO,
+            ClusterDisplayPolicy.ViewportMode.MAP_BAND,
+            ClusterDisplayPolicy.ViewportMode.FULL_BLEED,
+        )) {
+            assertEquals(expectedBand, ClusterDisplayPolicy.viewport(legacyHan, 1920, 720, mode))
+        }
+        assertEquals(
+            ClusterDisplayPolicy.Viewport(1320, 144, 600, 480),
+            ClusterDisplayPolicy.viewport(legacyHan, 1920, 720, ClusterDisplayPolicy.ViewportMode.SIDE_CARD),
+        )
+        for (mode in ClusterDisplayPolicy.ViewportMode.values()) {
+            assertTrue(ClusterDisplayPolicy.viewport(legacyHan, 1920, 1080, mode).isEmpty)
+        }
     }
 
     // ------------------------------------------------------------------ diagnostics
